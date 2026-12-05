@@ -639,19 +639,21 @@ public class WatermarkBypassHook implements BaseHook {
                     XposedBridge.log(TAG + ": Hooked ShareExtServiceImpl.LJIJJ(Context, Aweme, String)");
                 } catch (Throwable ignored) {}
 
-                // v47.9.3: LJIJ(Context, Aweme, String)
-                try {
-                    XposedHelpers.findAndHookMethod(shareExtClass, "LJIJ",
-                            Context.class, awemeClazz, String.class, new XC_MethodHook() {
-                                @Override
-                                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                                    if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
-                                        param.setResult(true);
+                // v47.9.3: LJIJ(Context, Aweme, String), v48.1.3: LJIIL(Context, Aweme, String)
+                for (String gateMethod : new String[]{"LJIJ", "LJIIL"}) {
+                    try {
+                        XposedHelpers.findAndHookMethod(shareExtClass, gateMethod,
+                                Context.class, awemeClazz, String.class, new XC_MethodHook() {
+                                    @Override
+                                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                                        if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
+                                            param.setResult(true);
+                                        }
                                     }
-                                }
-                            });
-                    XposedBridge.log(TAG + ": Hooked ShareExtServiceImpl.LJIJ(Context, Aweme, String)");
-                } catch (Throwable ignored) {}
+                                });
+                        XposedBridge.log(TAG + ": Hooked ShareExtServiceImpl." + gateMethod + "(Context, Aweme, String)");
+                    } catch (Throwable ignored) {}
+                }
 
                 // v47.1.4: LJJZ
                 XposedBridge.hookAllMethods(shareExtClass, "LJJZ", new XC_MethodHook() {
@@ -665,41 +667,28 @@ public class WatermarkBypassHook implements BaseHook {
                     }
                 });
 
-                // v47.6.3: LJII(Context, Activity, ...)
-                XposedBridge.hookAllMethods(shareExtClass, "LJII", new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                        if (param.args != null && param.args.length > 0 && param.args[0] instanceof Context) {
-                            purgeStaleByteVC2CacheOnce((Context) param.args[0]);
-                        }
-                        if (param.args != null && param.args.length >= 4) {
-                            if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
-                                param.setResult(true);
+                // v47.6.3: LJII(Context, Activity, ...), v47.9.3: LJJJI, v48.1.3: LJIJJLI
+                for (String actMethod : new String[]{"LJII", "LJJJI", "LJIJJLI"}) {
+                    XposedBridge.hookAllMethods(shareExtClass, actMethod, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                            if (param.args != null && param.args.length > 0 && param.args[0] instanceof Context) {
+                                purgeStaleByteVC2CacheOnce((Context) param.args[0]);
+                            }
+                            if (param.args != null && param.args.length >= 4) {
+                                if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
+                                    param.setResult(true);
+                                }
                             }
                         }
-                    }
-                });
-
-                // v47.9.3: LJJJI(Context, Activity, ...)
-                XposedBridge.hookAllMethods(shareExtClass, "LJJJI", new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                        if (param.args != null && param.args.length > 0 && param.args[0] instanceof Context) {
-                            purgeStaleByteVC2CacheOnce((Context) param.args[0]);
-                        }
-                        if (param.args != null && param.args.length >= 4) {
-                            if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
-                                param.setResult(true);
-                            }
-                        }
-                    }
-                });
-                XposedBridge.log(TAG + ": Hooked ShareExtServiceImpl.LJII/LJJJI(Context, Activity, ...)");
+                    });
+                }
+                XposedBridge.log(TAG + ": Hooked ShareExtServiceImpl.LJII/LJJJI/LJIJJLI(Context, Activity, ...)");
             }
         } catch (Throwable ignored) {}
 
-        // Age gate / share check helpers: X.02y7 (v47.1.4), X.02yn (v47.6.3), X.03F7 (v47.9.3)
-        String[] ageGateClasses = {"X.02y7", "X.02yn", "X.03F7"};
+        // Age gate / share check helpers: X.02y7 (v47.1.4), X.02yn (v47.6.3), X.03F7 (v47.9.3), X.0Bee (v48.1.3)
+        String[] ageGateClasses = {"X.02y7", "X.02yn", "X.03F7", "X.0Bee"};
         for (String agClass : ageGateClasses) {
             try {
                 XposedHelpers.findAndHookMethod(agClass, classLoader, "LJIIIZ", new XC_MethodHook() {
@@ -717,67 +706,63 @@ public class WatermarkBypassHook implements BaseHook {
         // v47.1.4: X.0IIy & X.0IJ3
         // v47.6.3: X.0G3d
         // v47.9.3: X.0HnX (Video Save), X.18XC (Photo Save), X.14b8 (Chat Save), X.14b5 (Now Save)
-        String[] downloadActionClasses = {"X.0IIy", "X.0IJ3", "X.0G3d", "X.0HnX", "X.18XC", "X.14b8", "X.14b5"};
+        // v48.1.3: X.0M0h (Video Save), X.19zr (Photo Save), X.19zo (Now Save), X.1A4n (AI Save)
+        String[] downloadActionClasses = {
+                "X.0IIy", "X.0IJ3", "X.0G3d",
+                "X.0HnX", "X.18XC", "X.14b8", "X.14b5",
+                "X.0M0h", "X.19zr", "X.19zo", "X.1A4n"
+        };
         for (String actionCls : downloadActionClasses) {
             try {
                 Class<?> cls = XposedHelpers.findClassIfExists(actionCls, classLoader);
                 if (cls != null) {
-                    try {
-                        XposedHelpers.findAndHookMethod(cls, "enable", new XC_MethodHook() {
-                            @Override
-                            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                                if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
-                                    param.setResult(true);
-                                }
-                            }
-                        });
-                    } catch (Throwable ignored) {}
-
-                    try {
-                        XposedHelpers.findAndHookMethod(cls, "LJJJI", new XC_MethodHook() {
-                            @Override
-                            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                                if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
-                                    param.setResult(true);
-                                }
-                            }
-                        });
-                    } catch (Throwable ignored) {}
-
-                    try {
-                        XposedHelpers.findAndHookMethod(cls, "LJIIJ", new XC_MethodHook() {
-                            @Override
-                            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                                if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
-                                    param.setResult(true);
-                                }
-                            }
-                        });
-                    } catch (Throwable ignored) {}
-
-                    try {
-                        XposedHelpers.findAndHookMethod(cls, "LJIIL", new XC_MethodHook() {
-                            @Override
-                            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                                if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
-                                    param.setResult(0);
-                                }
-                            }
-                        });
-                    } catch (Throwable ignored) {}
-
-                    try {
-                        XposedHelpers.findAndHookMethod(cls, "LJI", new XC_MethodHook() {
-                            @Override
-                            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                                if (param.method instanceof Method && ((Method) param.method).getReturnType() == boolean.class) {
-                                    if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
-                                        param.setResult(false);
+                    for (String allowBoolMethod : new String[]{"enable", "LJJJI"}) {
+                        try {
+                            Method m = XposedHelpers.findMethodExactIfExists(cls, allowBoolMethod);
+                            if (m != null && m.getReturnType() == boolean.class) {
+                                XposedBridge.hookMethod(m, new XC_MethodHook() {
+                                    @Override
+                                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                                        if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
+                                            param.setResult(true);
+                                        }
                                     }
-                                }
+                                });
                             }
-                        });
-                    } catch (Throwable ignored) {}
+                        } catch (Throwable ignored) {}
+                    }
+
+                    for (String lockBoolMethod : new String[]{"LJIIJ", "LJI"}) {
+                        try {
+                            Method m = XposedHelpers.findMethodExactIfExists(cls, lockBoolMethod);
+                            if (m != null && m.getReturnType() == boolean.class) {
+                                XposedBridge.hookMethod(m, new XC_MethodHook() {
+                                    @Override
+                                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                                        if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
+                                            param.setResult(false);
+                                        }
+                                    }
+                                });
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+
+                    for (String zeroIntMethod : new String[]{"LJIIL", "LJIIIZ"}) {
+                        try {
+                            Method m = XposedHelpers.findMethodExactIfExists(cls, zeroIntMethod);
+                            if (m != null && m.getReturnType() == int.class) {
+                                XposedBridge.hookMethod(m, new XC_MethodHook() {
+                                    @Override
+                                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                                        if (ModuleConfig.bypassDownloadRestriction || ModuleConfig.downloadStory) {
+                                            param.setResult(0);
+                                        }
+                                    }
+                                });
+                            }
+                        } catch (Throwable ignored) {}
+                    }
 
                     XposedBridge.log(TAG + ": Hooked " + actionCls + " (DownloadAction)");
                 }
@@ -870,8 +855,8 @@ public class WatermarkBypassHook implements BaseHook {
             });
         } catch (Throwable ignored) {}
 
-        // Hook X.0VYO.LIZ (v47.1.4), X.0YI0.LIZ (v47.6.3), X.14Wk.LIZ (v47.9.3) (context, aweme, str) -> return true
-        String[] gatekeeperClasses = {"X.0VYO", "X.0YI0", "X.14Wk"};
+        // Hook X.0VYO.LIZ (v47.1.4), X.0YI0.LIZ (v47.6.3), X.14Wk.LIZ (v47.9.3), X.19zZ.LIZ (v48.1.3) (context, aweme, str) -> return true
+        String[] gatekeeperClasses = {"X.0VYO", "X.0YI0", "X.14Wk", "X.19zZ"};
         for (String cls : gatekeeperClasses) {
             try {
                 Class<?> awemeClazz = XposedHelpers.findClass("com.ss.android.ugc.aweme.feed.model.Aweme", classLoader);
@@ -887,8 +872,8 @@ public class WatermarkBypassHook implements BaseHook {
             } catch (Throwable ignored) {}
         }
 
-        // Hook X.19ae.LIZ (v47.1.4), X.10uv.LIZ (v47.6.3), X.0Dgg.LIZ (v47.9.3) (aweme) -> return 0
-        String[] aclCodeClasses = {"X.19ae", "X.10uv", "X.0Dgg"};
+        // Hook X.19ae.LIZ (v47.1.4), X.10uv.LIZ (v47.6.3), X.0Dgg.LIZ (v47.9.3), X.19z9.LIZ (v48.1.3) (aweme) -> return 0
+        String[] aclCodeClasses = {"X.19ae", "X.10uv", "X.0Dgg", "X.19z9"};
         for (String cls : aclCodeClasses) {
             try {
                 Class<?> awemeClazz = XposedHelpers.findClass("com.ss.android.ugc.aweme.feed.model.Aweme", classLoader);
@@ -911,8 +896,8 @@ public class WatermarkBypassHook implements BaseHook {
      * or when save_path_security rejects the output directory.
      */
     private void hookDownloaderStorage(ClassLoader classLoader) {
-        // 1. Bypass save_path_security check in X.0Meh (v47.1.4), X.0L8G (v47.6.3), X.0M69 (v47.9.3)
-        String[] dirUtilsClasses = {"X.0Meh", "X.0L8G", "X.0M69"};
+        // 1. Bypass save_path_security check in X.0Meh (v47.1.4), X.0L8G (v47.6.3), X.0M69 (v47.9.3), X.0P17 (v48.1.3)
+        String[] dirUtilsClasses = {"X.0Meh", "X.0L8G", "X.0M69", "X.0P17"};
         for (String cls : dirUtilsClasses) {
             try {
                 XposedHelpers.findAndHookMethod(cls, classLoader, "LIZIZ", String.class, new XC_MethodHook() {
@@ -958,53 +943,57 @@ public class WatermarkBypassHook implements BaseHook {
             } catch (Throwable ignored) {}
         }
 
-        // 4. Hook X.00kn (v47.1.4), X.00kq (v47.6.3), X.00oX (v47.9.3) .s2(Context, String) to ensure getExternalFilesDir never returns null
-        String[] utilClasses = {"X.00kn", "X.00kq", "X.00oX"};
+        // 4. Hook X.00kn (v47.1.4), X.00kq (v47.6.3), X.00oX (v47.9.3) .s2/.r2 and X.00ig (v48.1.3) .y2/.x2
+        String[] utilClasses = {"X.00kn", "X.00kq", "X.00oX", "X.00ig"};
+        XC_MethodHook extFilesDirHook = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                File res = (File) param.getResult();
+                if (res == null || !res.exists()) {
+                    Context ctx = (Context) param.args[0];
+                    String type = (String) param.args[1];
+                    if (ctx != null) {
+                        File fallback = null;
+                        try {
+                            fallback = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "TikTok");
+                            if (!fallback.exists()) fallback.mkdirs();
+                        } catch (Throwable ignored) {}
+                        if (fallback == null || !fallback.exists()) {
+                            fallback = new File(ctx.getFilesDir(), type != null ? type : "Download");
+                            if (!fallback.exists()) fallback.mkdirs();
+                        }
+                        param.setResult(fallback);
+                    }
+                }
+            }
+        };
+        XC_MethodHook extCacheDirHook = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                File res = (File) param.getResult();
+                if (res == null || !res.exists()) {
+                    Context ctx = (Context) param.args[0];
+                    if (ctx != null) {
+                        File cache = ctx.getCacheDir();
+                        if (cache != null) {
+                            if (!cache.exists()) cache.mkdirs();
+                            param.setResult(cache);
+                        }
+                    }
+                }
+            }
+        };
         for (String cls : utilClasses) {
-            try {
-                XposedHelpers.findAndHookMethod(cls, classLoader, "s2", Context.class, String.class, new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                        File res = (File) param.getResult();
-                        if (res == null || !res.exists()) {
-                            Context ctx = (Context) param.args[0];
-                            String type = (String) param.args[1];
-                            if (ctx != null) {
-                                File fallback = null;
-                                try {
-                                    fallback = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "TikTok");
-                                    if (!fallback.exists()) fallback.mkdirs();
-                                } catch (Throwable ignored) {}
-                                if (fallback == null || !fallback.exists()) {
-                                    fallback = new File(ctx.getFilesDir(), type != null ? type : "Download");
-                                    if (!fallback.exists()) fallback.mkdirs();
-                                }
-                                param.setResult(fallback);
-                            }
-                        }
-                    }
-                });
-            } catch (Throwable ignored) {}
-
-            // 5. Hook .r2(Context) to ensure getExternalCacheDir never returns null
-            try {
-                XposedHelpers.findAndHookMethod(cls, classLoader, "r2", Context.class, new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                        File res = (File) param.getResult();
-                        if (res == null || !res.exists()) {
-                            Context ctx = (Context) param.args[0];
-                            if (ctx != null) {
-                                File cache = ctx.getCacheDir();
-                                if (cache != null) {
-                                    if (!cache.exists()) cache.mkdirs();
-                                    param.setResult(cache);
-                                }
-                            }
-                        }
-                    }
-                });
-            } catch (Throwable ignored) {}
+            for (String mName : new String[]{"s2", "y2"}) {
+                try {
+                    XposedHelpers.findAndHookMethod(cls, classLoader, mName, Context.class, String.class, extFilesDirHook);
+                } catch (Throwable ignored) {}
+            }
+            for (String mName : new String[]{"r2", "x2"}) {
+                try {
+                    XposedHelpers.findAndHookMethod(cls, classLoader, mName, Context.class, extCacheDirHook);
+                } catch (Throwable ignored) {}
+            }
         }
 
         // 6. Dynamic DexKit 2.3.0 scan for any obfuscated save_path_security methods

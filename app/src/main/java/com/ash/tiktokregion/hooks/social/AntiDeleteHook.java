@@ -102,11 +102,11 @@ public class AntiDeleteHook implements BaseHook {
     }
 
     /**
-     * Hooks ByteDance IM Message model (X.0BMG in v47.6.3, X.0BVS in v47.1.4).
+     * Hooks ByteDance IM Message model (X.0DaS in v48.1.3, X.0BMG in v47.6.3, X.0BVS in v47.1.4).
      */
     private static void hookMessageModel(ClassLoader classLoader) {
-        String[] msgClassNames = new String[]{"X.0BMG", "X.0BVS"};
-        String[] statusClassNames = new String[]{"X.0CGj", "X.0CY0"};
+        String[] msgClassNames = new String[]{"X.0DaS", "X.0BMG", "X.0BVS"};
+        String[] statusClassNames = new String[]{"X.0H3T", "X.0CGj", "X.0CY0"};
 
         Class<?> statusClass = null;
         for (String scn : statusClassNames) {
@@ -356,9 +356,11 @@ public class AntiDeleteHook implements BaseHook {
      */
     private static void hookContentParser(ClassLoader classLoader) {
         // 1. Hook Protobuf bypass helper:
+        // - v48.1.3: X.0Etb.LJJIIJ(0DaS)
         // - v47.6.3: X.0CGi.LJJIIJ(0BMG)
         // - v47.1.4: X.0CXy.LJJIIJZLJL(0BVS)
         String[][] bypassCandidates = new String[][]{
+                {"X.0Etb", "LJJIIJ", "X.0DaS"},
                 {"X.0CGi", "LJJIIJ", "X.0BMG"},
                 {"X.0CXy", "LJJIIJZLJL", "X.0BVS"}
         };
@@ -390,7 +392,7 @@ public class AntiDeleteHook implements BaseHook {
         try {
             Class<?> parserClass = XposedHelpers.findClassIfExists("com.ss.android.ugc.aweme.im.message.content.adapter.BaseContentParserKt", classLoader);
             if (parserClass != null) {
-                String[] msgClassNames = new String[]{"X.0BMG", "X.0BVS"};
+                String[] msgClassNames = new String[]{"X.0DaS", "X.0BMG", "X.0BVS"};
                 for (String msgClassName : msgClassNames) {
                     Class<?> msgClass = XposedHelpers.findClassIfExists(msgClassName, classLoader);
                     if (msgClass == null) continue;
@@ -429,12 +431,13 @@ public class AntiDeleteHook implements BaseHook {
 
     /**
      * Hooks the message bubble data items:
+     * - v48.1.3: X.0RfY (Receive), X.0Q4C (Send), X.0Q46 (Helper), X.0Q4B (Interface)
      * - v47.6.3: X.0pjI (Receive), X.0pjJ (Send), X.0pjK (Helper), X.0pjL (Interface)
      * - v47.1.4: X.0q1h (Receive), X.0q1i (Send), X.0q1j (Helper), X.0q1k (Interface)
      */
     private static void hookBubbleDataModels(ClassLoader classLoader) {
-        // 1. Hook Receive Bubble Data constructors (X.0pjI / X.0q1h)
-        String[] recvBubbleClasses = new String[]{"X.0pjI", "X.0q1h"};
+        // 1. Hook Receive Bubble Data constructors (X.0RfY / X.0pjI / X.0q1h)
+        String[] recvBubbleClasses = new String[]{"X.0RfY", "X.0pjI", "X.0q1h"};
         for (String rbc : recvBubbleClasses) {
             Class<?> recvClass = XposedHelpers.findClassIfExists(rbc, classLoader);
             if (recvClass != null) {
@@ -453,8 +456,8 @@ public class AntiDeleteHook implements BaseHook {
             }
         }
 
-        // 2. Hook Send Bubble Data constructors (X.0pjJ / X.0q1i)
-        String[] sendBubbleClasses = new String[]{"X.0pjJ", "X.0q1i"};
+        // 2. Hook Send Bubble Data constructors (X.0Q4C / X.0pjJ / X.0q1i)
+        String[] sendBubbleClasses = new String[]{"X.0Q4C", "X.0pjJ", "X.0q1i"};
         for (String sbc : sendBubbleClasses) {
             Class<?> sendClass = XposedHelpers.findClassIfExists(sbc, classLoader);
             if (sendClass != null) {
@@ -473,8 +476,9 @@ public class AntiDeleteHook implements BaseHook {
             }
         }
 
-        // 3. Hook Helper methods (X.0pjK / X.0q1j: LIZIZ and LIZJ)
+        // 3. Hook Helper methods (X.0Q46 / X.0pjK / X.0q1j: LIZIZ and LIZJ)
         String[][] helperPairs = new String[][]{
+                {"X.0Q46", "X.0Q4B"},
                 {"X.0pjK", "X.0pjL"},
                 {"X.0q1j", "X.0q1k"}
         };
@@ -570,12 +574,8 @@ public class AntiDeleteHook implements BaseHook {
                         text = "[Message deleted]";
                     }
                     String fullText = text.startsWith("[Deleted] ") ? text : ("[Deleted] " + text);
-                    try {
-                        XposedHelpers.setObjectField(item, "LLJJIJIL", fullText);
-                    } catch (Throwable ignored) {}
-                    try {
-                        XposedHelpers.setObjectField(item, "LLJJJ", fullText);
-                    } catch (Throwable ignored) {}
+                    setCharSequenceFieldIfCompatible(item, "LLJJIJIL", fullText);
+                    setCharSequenceFieldIfCompatible(item, "LLJJJ", fullText);
 
                     Object tc = createTextContent(fullText, classLoader);
                     if (tc != null) {
@@ -585,50 +585,72 @@ public class AntiDeleteHook implements BaseHook {
                     }
                 } else {
                     // Proactive cache: Capture live message text
+                    CharSequence cs = null;
                     try {
-                        CharSequence cs = (CharSequence) XposedHelpers.callMethod(item, "LJIILL");
-                        if (cs != null && cs.length() > 0) {
-                            String live = cs.toString().trim();
-                            if (!live.startsWith("[Deleted] ")) {
-                                cacheMessage(msgObj, live);
-                            }
-                        }
+                        cs = (CharSequence) XposedHelpers.callMethod(item, "LJIILL");
                     } catch (Throwable ignored) {}
+                    if (cs == null || cs.length() == 0) {
+                        try {
+                            cs = (CharSequence) XposedHelpers.callMethod(item, "LJIILJJIL");
+                        } catch (Throwable ignored) {}
+                    }
+                    if (cs != null && cs.length() > 0) {
+                        String live = cs.toString().trim();
+                        if (!live.startsWith("[Deleted] ")) {
+                            cacheMessage(msgObj, live);
+                        }
+                    }
                 }
             }
         };
 
-        // v47.6.3: InterfaceC36440pjL methods Zp, vq, i4
-        Class<?> pjLClass = XposedHelpers.findClassIfExists("X.0pjL", classLoader);
-        if (pjLClass != null) {
-            for (String methodName : new String[]{"Zp", "vq", "i4"}) {
-                Method m = XposedHelpers.findMethodExactIfExists(assemClass, methodName, pjLClass);
-                if (m != null) {
-                    try {
-                        XposedBridge.hookMethod(m, assemBindHook);
-                        XposedBridge.log(TAG + ": Successfully hooked TextTranslateAssem." + methodName + "(0pjL)");
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
+        // v48.1.3: Interface C0Q4B methods Ss, Us, Zs, ot, Y1
+        hookAssemMethods(assemClass, "X.0Q4B", classLoader, assemBindHook, "Ss", "Us", "Zs", "ot", "Y1");
+        // v47.6.3: Interface 0pjL methods Zp, vq, i4
+        hookAssemMethods(assemClass, "X.0pjL", classLoader, assemBindHook, "Zp", "vq", "i4");
+        // v47.1.4: Interface 0q1k method z4
+        hookAssemMethods(assemClass, "X.0q1k", classLoader, assemBindHook, "z4");
+    }
 
-        // v47.1.4: InterfaceC32120q1k method z4
-        Class<?> q1kClass = XposedHelpers.findClassIfExists("X.0q1k", classLoader);
-        if (q1kClass != null) {
-            Method z4Method = XposedHelpers.findMethodExactIfExists(assemClass, "z4", q1kClass);
-            if (z4Method != null) {
+    private static void hookAssemMethods(Class<?> assemClass, String ifaceName, ClassLoader classLoader,
+                                         XC_MethodHook hook, String... methodNames) {
+        Class<?> ifaceClass = XposedHelpers.findClassIfExists(ifaceName, classLoader);
+        if (ifaceClass == null) return;
+        for (String methodName : methodNames) {
+            Method m = XposedHelpers.findMethodExactIfExists(assemClass, methodName, ifaceClass);
+            if (m != null) {
                 try {
-                    XposedBridge.hookMethod(z4Method, assemBindHook);
-                    XposedBridge.log(TAG + ": Successfully hooked TextTranslateAssem.z4(0q1k)");
+                    XposedBridge.hookMethod(m, hook);
+                    XposedBridge.log(TAG + ": Successfully hooked TextTranslateAssem." + methodName + "(" + ifaceName + ")");
                 } catch (Throwable ignored) {}
             }
         }
     }
 
+    private static CharSequence getCharSequenceFieldIfCompatible(Object obj, String fieldName) {
+        try {
+            Field f = XposedHelpers.findFieldIfExists(obj.getClass(), fieldName);
+            if (f != null && CharSequence.class.isAssignableFrom(f.getType())) {
+                Object val = f.get(obj);
+                if (val instanceof CharSequence) return (CharSequence) val;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static void setCharSequenceFieldIfCompatible(Object obj, String fieldName, String value) {
+        try {
+            Field f = XposedHelpers.findFieldIfExists(obj.getClass(), fieldName);
+            if (f != null && f.getType().isAssignableFrom(String.class)) {
+                f.set(obj, value);
+            }
+        } catch (Throwable ignored) {}
+    }
+
     /**
-     * Inspects a bubble item (X.0pjI / X.0pjJ in v47.6.3, X.0q1h / X.0q1i in v47.1.4):
+     * Inspects a bubble item (X.0RfY / X.0Q4C in v48.1.3, X.0pjI / X.0pjJ in v47.6.3, X.0q1h / X.0q1i in v47.1.4):
      * - Proactively caches live text if active.
-     * - Restores "[Deleted] original text" into LLJJIJIL / LLJJJ strictly IF recalled.
+     * - Restores "[Deleted] original text" into LLJJJ / LLJJIJIL strictly IF recalled.
      */
     private static void populateBubbleText(Object bubbleItem, ClassLoader classLoader) {
         if (bubbleItem == null) return;
@@ -636,14 +658,9 @@ public class AntiDeleteHook implements BaseHook {
             Object msgObj = extractMessageFromBubbleItem(bubbleItem);
             if (msgObj == null) return;
 
-            CharSequence currentText = null;
-            try {
-                currentText = (CharSequence) XposedHelpers.getObjectField(bubbleItem, "LLJJIJIL");
-            } catch (Throwable ignored) {}
+            CharSequence currentText = getCharSequenceFieldIfCompatible(bubbleItem, "LLJJJ");
             if (currentText == null) {
-                try {
-                    currentText = (CharSequence) XposedHelpers.getObjectField(bubbleItem, "LLJJJ");
-                } catch (Throwable ignored) {}
+                currentText = getCharSequenceFieldIfCompatible(bubbleItem, "LLJJIJIL");
             }
 
             boolean isRecalled = isMessageRecalledRaw(msgObj);
@@ -654,12 +671,8 @@ public class AntiDeleteHook implements BaseHook {
                     text = "[Message deleted]";
                 }
                 String fullText = text.startsWith("[Deleted] ") ? text : ("[Deleted] " + text);
-                try {
-                    XposedHelpers.setObjectField(bubbleItem, "LLJJIJIL", fullText);
-                } catch (Throwable ignored) {}
-                try {
-                    XposedHelpers.setObjectField(bubbleItem, "LLJJJ", fullText);
-                } catch (Throwable ignored) {}
+                setCharSequenceFieldIfCompatible(bubbleItem, "LLJJIJIL", fullText);
+                setCharSequenceFieldIfCompatible(bubbleItem, "LLJJJ", fullText);
 
                 Object tc = createTextContent(fullText, classLoader);
                 if (tc != null) {
@@ -744,9 +757,11 @@ public class AntiDeleteHook implements BaseHook {
             return;
         }
 
-        // Hook both Xp (v47.6.3) and ur (v47.1.4)
+        // Hook Xp (v47.6.3), ur (v47.1.4), Ws/Rs (v48.1.3)
         for (Method m : recallAssemClass.getDeclaredMethods()) {
-            if (("Xp".equals(m.getName()) || "ur".equals(m.getName())) && m.getParameterTypes().length == 2 && m.getParameterTypes()[1] == String.class) {
+            String name = m.getName();
+            if (("Xp".equals(name) || "ur".equals(name) || "Ws".equals(name) || "Rs".equals(name))
+                    && m.getParameterTypes().length == 2 && m.getParameterTypes()[1] == String.class) {
                 try {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override
@@ -765,12 +780,10 @@ public class AntiDeleteHook implements BaseHook {
                             String displayText = (text != null && !text.trim().isEmpty()) ? ("[Deleted] " + text) : "[Deleted] Message deleted";
                             try {
                                 View frView = null;
-                                try {
-                                    frView = (View) XposedHelpers.callMethod(param.thisObject, "gq"); // v47.6.3
-                                } catch (Throwable ignored) {}
-                                if (frView == null) {
+                                for (String viewMethod : new String[]{"gq", "Fr", "Us"}) {
                                     try {
-                                        frView = (View) XposedHelpers.callMethod(param.thisObject, "Fr"); // v47.1.4
+                                        frView = (View) XposedHelpers.callMethod(param.thisObject, viewMethod);
+                                        if (frView != null) break;
                                     } catch (Throwable ignored) {}
                                 }
                                 if (frView instanceof TextView) {
@@ -791,15 +804,18 @@ public class AntiDeleteHook implements BaseHook {
 
     private static void hideSecondaryNotice(Object assemObj) {
         if (assemObj == null) return;
-        try {
-            Object lllilz = XposedHelpers.getObjectField(assemObj, "LLLILZ");
-            if (lllilz != null) {
-                View subView = (View) XposedHelpers.callMethod(lllilz, "getValue");
-                if (subView != null) {
-                    subView.setVisibility(View.GONE);
+        for (String fieldName : new String[]{"LLLILZ", "LLJL"}) {
+            try {
+                Object lazyView = XposedHelpers.getObjectField(assemObj, fieldName);
+                if (lazyView != null) {
+                    View subView = (View) XposedHelpers.callMethod(lazyView, "getValue");
+                    if (subView != null) {
+                        subView.setVisibility(View.GONE);
+                        return;
+                    }
                 }
-            }
-        } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {}
+        }
     }
 
     /**

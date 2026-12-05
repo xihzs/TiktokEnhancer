@@ -30,40 +30,44 @@ public class TTNetHook implements BaseHook {
     }
 
     private void hookProtobufFeedRequest(ClassLoader classLoader) {
-        try {
-            Class<?> builderClass = XposedHelpers.findClassIfExists("X.06DA", classLoader);
-            if (builderClass != null) {
-                XposedHelpers.findAndHookMethod(builderClass, "build", new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                        Object req = param.getResult();
-                        if (req != null && ModuleConfig.enabled && ModuleConfig.forceRegion) {
-                            String target = ModuleConfig.countryIso;
-                            String mcc = ModuleConfig.mcc;
-                            String mccMnc = ModuleConfig.operatorMccMnc;
-                            if (target != null && !target.isEmpty()) {
-                                try { XposedHelpers.setObjectField(req, "carrier_region", target); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "sys_region", target); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "region", target); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "current_region", target); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "residence", target); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "account_region", target); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "mcc", mcc); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "mcc_mnc", mccMnc); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "city_name", null); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "province_name", null); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "city_id", null); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "province_id", null); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "province_local_id", null); } catch (Throwable ignored) {}
-                                try { XposedHelpers.setObjectField(req, "debug_regions", null); } catch (Throwable ignored) {}
-                            }
-                        }
+        String[] builderClasses = {"X.06DA", "X.04yF"};
+        XC_MethodHook buildHook = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                Object req = param.getResult();
+                if (req != null && ModuleConfig.enabled && ModuleConfig.forceRegion) {
+                    String target = ModuleConfig.countryIso;
+                    String mcc = ModuleConfig.mcc;
+                    String mccMnc = ModuleConfig.operatorMccMnc;
+                    if (target != null && !target.isEmpty()) {
+                        try { XposedHelpers.setObjectField(req, "carrier_region", target); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "sys_region", target); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "region", target); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "current_region", target); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "residence", target); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "account_region", target); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "mcc", mcc); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "mcc_mnc", mccMnc); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "city_name", null); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "province_name", null); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "city_id", null); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "province_id", null); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "province_local_id", null); } catch (Throwable ignored) {}
+                        try { XposedHelpers.setObjectField(req, "debug_regions", null); } catch (Throwable ignored) {}
                     }
-                });
-                XposedBridge.log(TAG + ": Hooked Wire/Protobuf FeedRequest Builder (06DA.build)");
+                }
             }
-        } catch (Throwable t) {
-            Log.d(TAG, "Hook Wire FeedRequest Builder failed: " + t.getMessage());
+        };
+        for (String clsName : builderClasses) {
+            try {
+                Class<?> builderClass = XposedHelpers.findClassIfExists(clsName, classLoader);
+                if (builderClass != null) {
+                    XposedHelpers.findAndHookMethod(builderClass, "build", buildHook);
+                    XposedBridge.log(TAG + ": Hooked Wire/Protobuf FeedRequest Builder (" + clsName + ".build)");
+                }
+            } catch (Throwable t) {
+                Log.d(TAG, "Hook Wire FeedRequest Builder (" + clsName + ") failed: " + t.getMessage());
+            }
         }
     }
 

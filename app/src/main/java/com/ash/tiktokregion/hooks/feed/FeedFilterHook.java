@@ -163,8 +163,8 @@ public class FeedFilterHook implements BaseHook {
             }
         };
 
-        // Hook FeedPanel list pipeline across TikTok versions (v47.1.4/47.6.3: x, Lk, LLLFF; v47.9.3: rH, nl, LLLILZJ, w, y)
-        String[] panelMethods = {"x", "Lk", "LLLFF", "rH", "nl", "LLLILZJ", "w", "y"};
+        // Hook FeedPanel list pipeline across TikTok versions (v47.1.4/47.6.3: x, Lk, LLLFF; v47.9.3: rH, nl, LLLILZJ, w, y; v48.1.3: LLLLZIL, zs, ND, h, j)
+        String[] panelMethods = {"x", "Lk", "LLLFF", "rH", "nl", "LLLILZJ", "w", "y", "LLLLZIL", "zs", "ND", "h", "j"};
         List<String> hookedPanelMethods = new ArrayList<>();
         try {
             Class<?> panelClazz = XposedHelpers.findClassIfExists(panelClass, classLoader);
@@ -181,12 +181,12 @@ public class FeedFilterHook implements BaseHook {
             XposedBridge.log(TAG + ": Hook FullFeedFragmentPanel failed: " + t.getMessage());
         }
 
-        // Hook dynamic card insertion in BaseListFragmentPanel (LLJILJIL)
+        // Hook dynamic card insertion in BaseListFragmentPanel (LLJILJIL / v48.1.3: LLILII)
         try {
             Class<?> baseClass = XposedHelpers.findClassIfExists(basePanelClass, classLoader);
             if (baseClass != null) {
                 for (java.lang.reflect.Method m : baseClass.getDeclaredMethods()) {
-                    if ("LLJILJIL".equals(m.getName()) && m.getParameterTypes().length == 1) {
+                    if (("LLJILJIL".equals(m.getName()) || "LLILII".equals(m.getName())) && m.getParameterTypes().length == 1) {
                         XposedBridge.hookMethod(m, new XC_MethodHook() {
                             @Override
                             protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
@@ -568,22 +568,22 @@ public class FeedFilterHook implements BaseHook {
             }
         } catch (Throwable ignored) {}
 
-        // Hook VideoMusicTitleAssem.os(Aweme) to suppress Promoted Music UI badge entirely
+        // Hook VideoMusicTitleAssem.os / pu(Aweme) to suppress Promoted Music UI badge entirely
         try {
             Class<?> assemClass = XposedHelpers.findClassIfExists("com.ss.android.ugc.aweme.feed.assem.music.VideoMusicTitleAssem", classLoader);
             if (assemClass != null) {
-                try {
-                    XposedHelpers.findAndHookMethod(assemClass, "os", awemeClazz, new XC_MethodHook() {
-                        @Override
-                        protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                            if (ModuleConfig.hideAds) {
-                                param.setResult(false);
+                for (String methodName : new String[]{"os", "pu"}) {
+                    try {
+                        XposedHelpers.findAndHookMethod(assemClass, methodName, awemeClazz, new XC_MethodHook() {
+                            @Override
+                            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                                if (ModuleConfig.hideAds) {
+                                    param.setResult(false);
+                                }
                             }
-                        }
-                    });
-                    XposedBridge.log(TAG + ": Hooked VideoMusicTitleAssem.os to suppress Promoted Music badge");
-                } catch (Throwable t) {
-                    XposedBridge.log(TAG + ": VideoMusicTitleAssem.os not found (" + t.getMessage() + ")");
+                        });
+                        XposedBridge.log(TAG + ": Hooked VideoMusicTitleAssem." + methodName + " to suppress Promoted Music badge");
+                    } catch (Throwable ignored) {}
                 }
             } else {
                 XposedBridge.log(TAG + ": VideoMusicTitleAssem not found in initial classLoader");

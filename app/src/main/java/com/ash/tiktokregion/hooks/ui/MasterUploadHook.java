@@ -214,10 +214,15 @@ public class MasterUploadHook implements BaseHook {
                 }
             };
             for (Method m : clazz.getDeclaredMethods()) {
-                if (("getStringArrayValue".equals(m.getName()) || "LJIIIIZZ".equals(m.getName()))
+                if ((("getStringArrayValue".equals(m.getName()) || "LJIIIIZZ".equals(m.getName()))
                         && m.getParameterTypes().length >= 1
                         && m.getParameterTypes()[0] == String.class
-                        && m.getReturnType() == String[].class) {
+                        && m.getReturnType() == String[].class)
+                        || ("LJII".equals(m.getName())
+                        && m.getParameterTypes().length == 2
+                        && m.getParameterTypes()[0] == String.class
+                        && m.getParameterTypes()[1] == Class.class
+                        && m.getReturnType() == Object.class)) {
                     XposedBridge.hookMethod(m, strArrHook);
                 }
             }
@@ -238,7 +243,7 @@ public class MasterUploadHook implements BaseHook {
                 }
             };
             for (Method m : clazz.getDeclaredMethods()) {
-                if (("getIntValue".equals(m.getName()) || "LJIIJ".equals(m.getName()))
+                if (("getIntValue".equals(m.getName()) || "LJIIJ".equals(m.getName()) || "LJ".equals(m.getName()))
                         && m.getParameterTypes().length >= 1
                         && m.getParameterTypes()[0] == String.class
                         && (m.getReturnType() == int.class || m.getReturnType() == Integer.class)) {

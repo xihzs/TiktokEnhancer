@@ -54,20 +54,10 @@ public class GhostModeHook implements BaseHook {
                             try { path = (String) XposedHelpers.callMethod(req, "getPath"); } catch (Throwable ignored) {}
 
                             if (isGhostEndpoint(url) || isGhostEndpoint(path)) {
-                                Class<?> ssResponseClass = XposedHelpers.findClassIfExists("com.bytedance.retrofit2.SsResponse", cl);
-                                if (ssResponseClass == null) {
-                                    ssResponseClass = XposedHelpers.findClassIfExists("X.055F", cl);
-                                }
-                                if (ssResponseClass == null) {
-                                    ssResponseClass = XposedHelpers.findClassIfExists("X.055g", cl);
-                                }
-                                Class<?> rawResponseClass = XposedHelpers.findClassIfExists("com.bytedance.retrofit2.client.Response", cl);
-                                if (rawResponseClass == null) {
-                                    rawResponseClass = XposedHelpers.findClassIfExists("X.055T", cl);
-                                }
-                                if (rawResponseClass == null) {
-                                    rawResponseClass = XposedHelpers.findClassIfExists("X.055s", cl);
-                                }
+                                Class<?> ssResponseClass = findFirstClass(cl,
+                                        "com.bytedance.retrofit2.SsResponse", "X.055F", "X.055g", "X.0AsR");
+                                Class<?> rawResponseClass = findFirstClass(cl,
+                                        "com.bytedance.retrofit2.client.Response", "X.055T", "X.055s", "X.0AQe");
                                 Class<?> baseRespClass = XposedHelpers.findClassIfExists("com.ss.android.ugc.aweme.base.api.BaseResponse", cl);
 
                                 Object rawResp = null;
@@ -89,12 +79,10 @@ public class GhostModeHook implements BaseHook {
 
                                 if (ssResponseClass != null && rawResp != null) {
                                     Object ssResp = null;
-                                    try {
-                                        ssResp = XposedHelpers.callStaticMethod(ssResponseClass, "success", mockBody, rawResp);
-                                    } catch (Throwable ignored) {}
-                                    if (ssResp == null) {
+                                    for (String factoryName : new String[]{"success", "LIZLLL", "LJ"}) {
                                         try {
-                                            ssResp = XposedHelpers.callStaticMethod(ssResponseClass, "LIZLLL", mockBody, rawResp);
+                                            ssResp = XposedHelpers.callStaticMethod(ssResponseClass, factoryName, mockBody, rawResp);
+                                            if (ssResp != null) break;
                                         } catch (Throwable ignored) {}
                                     }
                                     if (ssResp != null) {
@@ -150,6 +138,30 @@ public class GhostModeHook implements BaseHook {
                 }
             }
         }
+
+        // 3. v48.1.3 IStoryService implementation X.05UR.reportStoryViewed(String, String)
+        Class<?> storyServiceImpl = XposedHelpers.findClassIfExists("X.05UR", cl);
+        if (storyServiceImpl != null) {
+            try {
+                XposedHelpers.findAndHookMethod(storyServiceImpl, "reportStoryViewed", String.class, String.class, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                        if (ModuleConfig.ghostStoryView) {
+                            param.setResult(null);
+                        }
+                    }
+                });
+                XposedBridge.log(TAG + ": Hooked X.05UR.reportStoryViewed");
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static Class<?> findFirstClass(ClassLoader cl, String... names) {
+        for (String name : names) {
+            Class<?> cls = XposedHelpers.findClassIfExists(name, cl);
+            if (cls != null) return cls;
+        }
+        return null;
     }
 
     private static void hookProfileViewReporting(ClassLoader cl) {
