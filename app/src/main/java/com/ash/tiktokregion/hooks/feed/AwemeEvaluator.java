@@ -59,8 +59,8 @@ public final class AwemeEvaluator {
             }
         }
 
-        // 3. Preserve Story Awemes so user profile story viewing works without being dropped by region/HD filters
-        if (StoryDownloadHook.isStoryAweme(aweme)) {
+        // 3. Preserve Story Awemes so user profile story viewing works; in FYP strict force region mode, still enforce region
+        if ((isProfile || !ModuleConfig.strictForceRegion) && StoryDownloadHook.isStoryAweme(aweme)) {
             return DECISION_KEEP;
         }
 
@@ -564,6 +564,12 @@ public final class AwemeEvaluator {
 
                     Object ad = XposedHelpers.getObjectField(addr, "address");
                     if (ad instanceof String && matcher.containsCountryName((String) ad)) return true;
+
+                    Object co = XposedHelpers.getObjectField(addr, "country");
+                    if (co instanceof String && (matcher.matchesCountryOrIso((String) co) || matcher.containsCountryName((String) co))) return true;
+
+                    Object coc = XposedHelpers.getObjectField(addr, "countryCode");
+                    if (coc instanceof String && matcher.matchesCountryOrIso((String) coc)) return true;
                 }
                 Object desc = XposedHelpers.getObjectField(poi, "locationDesc");
                 if (desc instanceof String && matcher.containsCountryName((String) desc)) return true;
@@ -784,6 +790,16 @@ public final class AwemeEvaluator {
         return false;
     }
 
+    public static boolean isBlockedUser(Object user) {
+        if (user == null || !ModuleConfig.blockCountries
+                || ModuleConfig.blockedCountries == null
+                || ModuleConfig.blockedCountries.isEmpty()) {
+            return false;
+        }
+        BlockedMatcher matcher = getMatcher(ModuleConfig.blockedCountries);
+        return checkUserCountry(user, matcher);
+    }
+
     public static boolean checkUserCountry(Object author, BlockedMatcher matcher) {
         if (author == null || matcher == null) return false;
         try {
@@ -924,26 +940,50 @@ public final class AwemeEvaluator {
         String itemRegion = getAwemeRegion(aweme);
         String authorRegion = getAwemeAuthorRegion(aweme);
 
+        if (strict) {
+            if (!itemRegion.isEmpty()) {
+                return !itemRegion.equals(target);
+            }
+            return authorRegion.isEmpty() || !authorRegion.equals(target);
+        }
+
         boolean matches = (!itemRegion.isEmpty() && itemRegion.equals(target))
                 || (!authorRegion.isEmpty() && authorRegion.equals(target));
 
         if (matches) return false;
-
-        if (strict) {
-            return true;
-        }
-
         return !itemRegion.isEmpty() || !authorRegion.isEmpty();
     }
 
     public static String getAwemeRegion(Object aweme) {
+        if (aweme == null) return "";
         try {
             Object r = XposedHelpers.callMethod(aweme, "getRegion");
             if (r instanceof String) {
-                return ((String) r).trim().toLowerCase(Locale.ROOT);
+                String s = ((String) r).trim().toLowerCase(Locale.ROOT);
+                if (!s.isEmpty()) return normalizeIso2(s);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Object rf = XposedHelpers.getObjectField(aweme, "region");
+            if (rf instanceof String) {
+                String s = ((String) rf).trim().toLowerCase(Locale.ROOT);
+                if (!s.isEmpty()) return normalizeIso2(s);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Object c = XposedHelpers.callMethod(aweme, "getCountryCode");
+            if (c instanceof String) {
+                String s = ((String) c).trim().toLowerCase(Locale.ROOT);
+                if (!s.isEmpty()) return normalizeIso2(s);
             }
         } catch (Throwable ignored) {}
         return "";
+    }
+
+    private static String normalizeIso2(String raw) {
+        if (raw.length() == 2) return raw;
+        String mapped = BlockedMatcher.iso2FromName(raw);
+        return !mapped.isEmpty() ? mapped : raw;
     }
 
     public static String getAwemeAuthorRegion(Object aweme) {
@@ -953,27 +993,23 @@ public final class AwemeEvaluator {
                 author = XposedHelpers.getObjectField(aweme, "author");
             }
             if (author != null) {
-                Object r = XposedHelpers.callMethod(author, "getRegion");
-                if (r instanceof String) {
-                    String s = ((String) r).trim().toLowerCase(Locale.ROOT);
-                    if (!s.isEmpty()) return s;
+                for (String getter : new String[]{"getRegion", "getIsoCountryCode", "getAccountRegion", "getStoreRegion", "getCountry"}) {
+                    try {
+                        Object v = XposedHelpers.callMethod(author, getter);
+                        if (v instanceof String) {
+                            String s = ((String) v).trim().toLowerCase(Locale.ROOT);
+                            if (!s.isEmpty()) return normalizeIso2(s);
+                        }
+                    } catch (Throwable ignored) {}
                 }
-                Object iso = XposedHelpers.callMethod(author, "getIsoCountryCode");
-                if (iso instanceof String) {
-                    String s = ((String) iso).trim().toLowerCase(Locale.ROOT);
-                    if (!s.isEmpty()) return s;
-                }
-                Object ar = XposedHelpers.callMethod(author, "getAccountRegion");
-                if (ar instanceof String) {
-                    String s = ((String) ar).trim().toLowerCase(Locale.ROOT);
-                    if (!s.isEmpty()) return s;
-                }
-                Object c = XposedHelpers.callMethod(author, "getCountry");
-                if (c instanceof String) {
-                    String s = ((String) c).trim().toLowerCase(Locale.ROOT);
-                    if (s.length() == 2) return s;
-                    String mapped = BlockedMatcher.iso2FromName(s);
-                    if (!mapped.isEmpty()) return mapped;
+                for (String field : new String[]{"region", "isoCountryCode", "accountRegion", "storeRegion", "country"}) {
+                    try {
+                        Object v = XposedHelpers.getObjectField(author, field);
+                        if (v instanceof String) {
+                            String s = ((String) v).trim().toLowerCase(Locale.ROOT);
+                            if (!s.isEmpty()) return normalizeIso2(s);
+                        }
+                    } catch (Throwable ignored) {}
                 }
             }
         } catch (Throwable ignored) {}
@@ -1390,6 +1426,19 @@ public final class AwemeEvaluator {
                     countryNames.add("china");
                     countryNames.add("taiwan");
                     countryNames.add("hong kong");
+                    uniqueLanguages.add("zh");
+                    uniqueLanguages.add("zh-hans");
+                    uniqueLanguages.add("zh-hant");
+                    uniqueLanguages.add("zh-cn");
+                    uniqueLanguages.add("zh-tw");
+                    uniqueLanguages.add("zh-hk");
+                    uniqueLanguages.add("cmn");
+                    uniqueLanguages.add("zho");
+                    uniqueLanguages.add("yue");
+                    contentHashtags.add("#douyin");
+                    contentHashtags.add("#china");
+                    contentHashtags.add("#taiwan");
+                    contentHashtags.add("#hongkong");
                     localizedSounds.add("原声");
                     localizedSounds.add("原聲");
                     songKeywords.add("c-pop");
