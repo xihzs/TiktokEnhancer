@@ -102,7 +102,8 @@ public class MainActivity extends AppCompatActivity {
             "com.zhiliaoapp.musically",
             "com.ss.android.ugc.trill",
             "com.zhiliaoapp.musically.go",
-            "com.tiktok.business"
+            "com.tiktok.business",
+            "com.ss.android.ugc.aweme"
     };
 
     @Override
@@ -917,6 +918,8 @@ public class MainActivity extends AppCompatActivity {
                     friendly = "TikTok Asia";
                 } else if (detectedPkg.equals("com.zhiliaoapp.musically.go")) {
                     friendly = "TikTok Lite";
+                } else if (detectedPkg.equals("com.ss.android.ugc.aweme")) {
+                    friendly = "Douyin";
                 }
                 mTvTiktokPackage.setText(friendly + " (" + detectedPkg + ")");
                 mTvTiktokPackage.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
@@ -926,7 +929,18 @@ public class MainActivity extends AppCompatActivity {
                 mTvTiktokVersion.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
             }
             if (mTvTiktokSupportStatus != null) {
-                if (versionName.equals("48.1.3") || versionName.startsWith("48.1.3")) {
+                if (detectedPkg.equals("com.ss.android.ugc.aweme")) {
+                    if (versionName.startsWith("41.5.0")) {
+                        mTvTiktokSupportStatus.setText("Supported (Douyin v41.5.0 Optimized)");
+                        mTvTiktokSupportStatus.setTextColor(ContextCompat.getColor(this, R.color.ios_green));
+                    } else if (versionName.startsWith("41.") || versionName.startsWith("40.")) {
+                        mTvTiktokSupportStatus.setText("Supported (Douyin v" + versionName + ")");
+                        mTvTiktokSupportStatus.setTextColor(ContextCompat.getColor(this, R.color.ios_green));
+                    } else {
+                        mTvTiktokSupportStatus.setText("Untested Douyin (v" + versionName + ")");
+                        mTvTiktokSupportStatus.setTextColor(Color.parseColor("#FF9500"));
+                    }
+                } else if (versionName.equals("48.1.3") || versionName.startsWith("48.1.3")) {
                     mTvTiktokSupportStatus.setText("Supported (v48.1.3 Optimized)");
                     mTvTiktokSupportStatus.setTextColor(ContextCompat.getColor(this, R.color.ios_green));
                 } else if (versionName.equals("47.9.3") || versionName.startsWith("47.9.3")) {

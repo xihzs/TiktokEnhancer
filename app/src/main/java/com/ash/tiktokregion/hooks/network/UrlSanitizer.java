@@ -1,12 +1,48 @@
 package com.ash.tiktokregion.hooks.network;
 
+import java.util.regex.Pattern;
+
 /**
  * Pure-Java, zero-JNI URL cleaner and query injector.
  * Replaces native Rust string parsing with near-zero allocation string building.
  */
 public final class UrlSanitizer {
 
+    private static final Pattern PATTERN_WATERMARK = Pattern.compile("([&?])watermark=[^&]*");
+    private static final Pattern PATTERN_IS_WATERMARK = Pattern.compile("([&?])is_watermark=[^&]*");
+    private static final Pattern PATTERN_LOGO_NAME = Pattern.compile("([&?])logo_name=[^&]*");
+
     private UrlSanitizer() {}
+
+    /**
+     * Converts watermarked CDN stream URLs (/playwm/) to clean playback streams (/play/)
+     * and forces watermark=0/is_watermark=0 while stripping logo_name.
+     */
+    public static String cleanDownloadUrl(String url) {
+        if (url == null || url.isEmpty()) {
+            return url;
+        }
+        if (!url.contains("playwm") && !url.contains("watermark") && !url.contains("logo_name")) {
+            return url;
+        }
+        String clean = url.replace("/playwm/", "/play/").replace("playwm", "play");
+        if (clean.contains("watermark=")) {
+            clean = PATTERN_WATERMARK.matcher(clean).replaceAll("$1watermark=0");
+        }
+        if (clean.contains("is_watermark=")) {
+            clean = PATTERN_IS_WATERMARK.matcher(clean).replaceAll("$1is_watermark=0");
+        }
+        if (clean.contains("logo_name=")) {
+            clean = PATTERN_LOGO_NAME.matcher(clean).replaceAll("");
+        }
+        if (clean.contains("?&")) {
+            clean = clean.replace("?&", "?");
+        }
+        if (clean.endsWith("?") || clean.endsWith("&")) {
+            clean = clean.substring(0, clean.length() - 1);
+        }
+        return clean;
+    }
 
     /**
      * Converts watermarked CDN stream URLs (/playwm/) to clean playback streams (/play/)

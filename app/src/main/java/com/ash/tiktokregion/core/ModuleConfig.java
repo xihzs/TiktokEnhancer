@@ -2,6 +2,8 @@ package com.ash.tiktokregion.core;
 
 import android.os.Bundle;
 
+import com.ash.tiktokregion.MainHook;
+
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
@@ -149,7 +151,7 @@ public final class ModuleConfig {
     }
 
     public static String getTelephonyString(String key, String fallback) {
-        if (!enabled) {
+        if (!enabled || MainHook.isChinaPackage()) {
             return fallback;
         }
         switch (key) {
@@ -178,7 +180,7 @@ public final class ModuleConfig {
     }
 
     public static int getTelephonyInt(String key, int fallback) {
-        if (!enabled) {
+        if (!enabled || MainHook.isChinaPackage()) {
             return fallback;
         }
         switch (key) {
@@ -200,7 +202,7 @@ public final class ModuleConfig {
     }
 
     public static String getSystemProperty(String key, String fallback) {
-        if (!enabled || key == null) {
+        if (!enabled || key == null || MainHook.isChinaPackage()) {
             return fallback;
         }
         if (key.startsWith("gsm.sim.operator.iso-country") || key.startsWith("gsm.operator.iso-country")) {
@@ -219,7 +221,7 @@ public final class ModuleConfig {
     }
 
     public static String getCronetParam(String key, String fallback) {
-        if (!enabled) {
+        if (!enabled || MainHook.isChinaPackage()) {
             return fallback;
         }
         switch (key) {

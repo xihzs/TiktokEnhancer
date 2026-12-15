@@ -18,6 +18,7 @@ import android.os.Looper;
 import com.ash.tiktokregion.core.DexKitManager;
 import com.ash.tiktokregion.core.ModuleConfig;
 import com.ash.tiktokregion.hooks.feed.FeedFilterHook;
+import com.ash.tiktokregion.hooks.media.DouyinWatermarkHook;
 import com.ash.tiktokregion.hooks.media.StoryDownloadHook;
 import com.ash.tiktokregion.hooks.media.VideoQualityHook;
 import com.ash.tiktokregion.hooks.media.WatermarkBypassHook;
@@ -32,6 +33,7 @@ import com.ash.tiktokregion.hooks.ui.PopupHook;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.IXposedHookZygoteInit;
@@ -48,17 +50,28 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
 
     private static final String TAG = "TikTokRegion";
     public static final String PACKAGE_NAME = "com.ash.tiktokregion";
+    public static final String PACKAGE_CHINA = "com.ss.android.ugc.aweme";
 
     public static final List<String> TARGET_PACKAGES = Arrays.asList(
             "com.zhiliaoapp.musically",
             "com.ss.android.ugc.trill",
+            PACKAGE_CHINA,
             "com.zhiliaoapp.musically.go",
             "com.tiktok.business"
     );
 
+    private static volatile String sCurrentPackage = null;
     private static volatile Context sAppContext = null;
     private static volatile long sLastConfigFetchTime = 0;
     private static final long CONFIG_CACHE_MS = 1_500L;
+    private static final AtomicBoolean sChinaHooksInstalled = new AtomicBoolean(false);
+    private static final AtomicBoolean sListenersRegistered = new AtomicBoolean(false);
+    private static volatile boolean sClassLoaderHooked = false;
+    private static final ThreadLocal<Boolean> sInLoadClass = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    public static boolean isChinaPackage() {
+        return PACKAGE_CHINA.equals(sCurrentPackage);
+    }
 
     @Override
     public void initZygote(StartupParam startupParam) throws Throwable {
@@ -84,15 +97,25 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
             return;
         }
 
-        XposedBridge.log(TAG + ": Target TikTok detected -> " + lpparam.packageName + " (" + lpparam.processName + ")");
+        sCurrentPackage = lpparam.packageName;
+        boolean isChina = isChinaPackage();
 
-        // 1. Initialize DexKit 2.3.0 native C++ dex-parser
+        XposedBridge.log(TAG + ": Target detected -> " + lpparam.packageName
+                + " (" + lpparam.processName + ", isChina=" + isChina + ")");
+
+        // 1. Application lifecycle hook for Context and IPC config loading (attachBaseContext + onCreate)
+        hookApplicationLifecycle(lpparam);
+
+        if (isChina) {
+            hookClassLoaderForChina();
+            XposedBridge.log(TAG + ": Douyin detected - deferring watermark/download hooks until Application attach/onCreate");
+            return;
+        }
+
+        // 2. Initialize DexKit 2.3.0 native C++ dex-parser for international TikTok
         if (lpparam.appInfo != null && lpparam.appInfo.sourceDir != null) {
             DexKitManager.init(lpparam.appInfo.sourceDir);
         }
-
-        // 2. Application lifecycle hook for Context and IPC config loading (attachBaseContext + onCreate)
-        hookApplicationLifecycle(lpparam);
 
         // 3. Telephony and System Properties hooks inside TikTok process
         new TelephonyHook().hook(lpparam.classLoader);
@@ -108,6 +131,53 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         new AntiDeleteHook().hook(lpparam.classLoader);
         new PopupHook().hook(lpparam.classLoader);
         new MasterUploadHook().hook(lpparam.classLoader);
+    }
+
+    private void hookClassLoaderForChina() {
+        if (sClassLoaderHooked) return;
+        sClassLoaderHooked = true;
+
+        XC_MethodHook loadClassHook = new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (sInLoadClass.get()) return;
+                sInLoadClass.set(Boolean.TRUE);
+                try {
+                    Object result = param.getResult();
+                    if (result instanceof Class<?>) {
+                        Class<?> clazz = (Class<?>) result;
+                        String name = clazz.getName();
+                        if (name.startsWith("android.") || name.startsWith("java.")
+                                || name.startsWith("javax.") || name.startsWith("kotlin.")
+                                || name.startsWith("androidx.") || name.startsWith("com.google.")
+                                || name.startsWith("com.ash.tiktokregion.")) {
+                            return;
+                        }
+                        DouyinWatermarkHook.onClassLoaded(clazz);
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    sInLoadClass.set(Boolean.FALSE);
+                }
+            }
+        };
+
+        try {
+            XposedHelpers.findAndHookMethod(ClassLoader.class, "loadClass", String.class, boolean.class, loadClassHook);
+        } catch (Throwable ignored) {}
+        try {
+            XposedHelpers.findAndHookMethod(ClassLoader.class, "loadClass", String.class, loadClassHook);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void installChinaHooksIfNeeded(Context ctx) {
+        if (!isChinaPackage() || ctx == null) return;
+        if (sChinaHooksInstalled.compareAndSet(false, true)) {
+            ClassLoader cl = ctx.getClassLoader();
+            if (cl != null) {
+                DouyinWatermarkHook.installHooks(cl);
+            }
+        }
     }
 
     private void hookSelfStatus(ClassLoader classLoader) {
@@ -142,6 +212,7 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                             if (ctx != null) {
                                 sAppContext = ctx;
                                 refreshConfig(ctx, true);
+                                installChinaHooksIfNeeded(ctx);
                             }
                         }
                     }
@@ -158,6 +229,7 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                             Application app = (Application) param.thisObject;
                             sAppContext = app;
                             refreshConfig(app, true);
+                            installChinaHooksIfNeeded(app);
                             setupLiveConfigListeners(app);
                         }
                     }
@@ -195,6 +267,7 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
     public static final String EXTRA_AUTO_KILL = "auto_kill";
 
     private void setupLiveConfigListeners(final Application app) {
+        if (!sListenersRegistered.compareAndSet(false, true)) return;
         // 1. Dynamic BroadcastReceiver for immediate non-root process termination or live config refresh
         try {
             BroadcastReceiver receiver = new BroadcastReceiver() {
